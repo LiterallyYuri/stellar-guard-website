@@ -2,96 +2,183 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stellar Guard | Verification</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stellar Guard</title>
 
-        body {
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            background: #090d18;
-            color: white;
-            font-family: Arial, sans-serif;
-        }
+  <style>
+    * {
+      box-sizing: border-box;
+    }
 
-        .container {
-            width: 90%;
-            max-width: 440px;
-            padding: 40px 30px;
-            text-align: center;
-            background: #111a2b;
-            border: 1px solid #263653;
-            border-radius: 18px;
-        }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #090d18;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+    }
 
-        .logo {
-            font-size: 42px;
-            margin-bottom: 18px;
-        }
+    .container {
+      width: 90%;
+      max-width: 440px;
+      padding: 40px 30px;
+      background: #111a2b;
+      border: 1px solid #24334d;
+      border-radius: 18px;
+      text-align: center;
+    }
 
-        h1 {
-            font-size: 27px;
-            margin-bottom: 12px;
-        }
+    h1 {
+      margin-bottom: 10px;
+      font-size: 32px;
+    }
 
-        p {
-            color: #aab7cc;
-            line-height: 1.6;
-            margin-bottom: 28px;
-        }
+    p {
+      color: #aab7cc;
+      line-height: 1.6;
+    }
 
-        button {
-            width: 100%;
-            padding: 15px;
-            border: none;
-            border-radius: 9px;
-            background: #5865f2;
-            color: white;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-        }
+    button, .login-button {
+      display: inline-block;
+      width: 100%;
+      padding: 14px;
+      margin-top: 20px;
+      border: none;
+      border-radius: 9px;
+      background: #5865f2;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      text-decoration: none;
+      cursor: pointer;
+    }
 
-        button:hover {
-            background: #4752c4;
-        }
+    button:hover, .login-button:hover {
+      background: #4752c4;
+    }
 
-        .footer {
-            margin-top: 25px;
-            font-size: 12px;
-            color: #71809b;
-        }
-    </style>
+    .profile {
+      display: none;
+      margin-top: 25px;
+    }
+
+    .avatar {
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      border: 3px solid #5865f2;
+    }
+
+    .status {
+      color: #57d99a;
+      font-weight: bold;
+    }
+
+    footer {
+      margin-top: 30px;
+      color: #71809a;
+      font-size: 12px;
+    }
+  </style>
 </head>
+
 <body>
+  <main class="container">
+    <h1>Stellar Guard</h1>
 
-    <main class="container">
-        <div class="logo">✦</div>
+    <p id="description">
+      Secure your Discord account and verify your identity to continue.
+    </p>
 
-        <h1>Stellar Guard</h1>
+    <a id="loginButton" class="login-button" href="/api/auth/discord">
+      Login with Discord
+    </a>
 
-        <p>
-            Welcome to Stellar Guard.
-            Verify your Discord account to continue
-            and access the server.
-        </p>
+    <section id="profile" class="profile">
+      <img id="avatar" class="avatar" alt="Discord Avatar">
 
-        <button disabled>
-            Verification coming soon
-        </button>
+      <h2 id="username"></h2>
 
-        <div class="footer">
-            Stellar Guard Security System
-        </div>
-    </main>
+      <p id="userId"></p>
 
+      <p class="status">Discord account connected</p>
+
+      <button id="logoutButton" type="button">
+        Log Out
+      </button>
+    </section>
+
+    <p id="errorMessage" role="status"></p>
+
+    <footer>
+      Stellar Guard Security System
+    </footer>
+  </main>
+
+  <script>
+    const loginButton = document.getElementById("loginButton");
+    const profile = document.getElementById("profile");
+    const description = document.getElementById("description");
+    const errorMessage = document.getElementById("errorMessage");
+
+    async function loadUser() {
+      try {
+        const response = await fetch("/api/auth/me");
+        const data = await response.json();
+
+        if (!response.ok || !data.authenticated) {
+          return;
+        }
+
+        const user = data.user;
+
+        loginButton.style.display = "none";
+        profile.style.display = "block";
+
+        description.textContent = "Welcome to your Stellar Guard account.";
+
+        document.getElementById("username").textContent =
+          user.global_name || user.username;
+
+        document.getElementById("userId").textContent =
+          "Discord ID: " + user.id;
+
+        const avatar = document.getElementById("avatar");
+
+        if (user.avatar) {
+          avatar.src =
+            `https://cdn.discordapp.com/avatars/${encodeURIComponent(user.id)}/${encodeURIComponent(user.avatar)}.png`;
+        } else {
+          avatar.src =
+            `https://cdn.discordapp.com/embed/avatars/0.png`;
+        }
+
+      } catch (error) {
+        errorMessage.textContent = "Unable to load your account.";
+      }
+    }
+
+    document.getElementById("logoutButton").addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/auth/logout", {
+          method: "POST"
+        });
+
+        if (response.ok) {
+          window.location.reload();
+        } else {
+          errorMessage.textContent = "Unable to log out.";
+        }
+      } catch {
+        errorMessage.textContent = "An error occurred while logging out.";
+      }
+    });
+
+    loadUser();
+  </script>
 </body>
 </html>
