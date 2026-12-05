@@ -1,21 +1,43 @@
 
 import crypto from "node:crypto";
 
-function getCookies(req) {
-  return Object.fromEntries(
-    (req.headers.cookie || "")
-      .split(";")
-      .map(item => {
-        const index = item.indexOf("=");
-        if (index < 0) return null;
+function verifyState(state, secret) {
+  if (typeof state !== "string") return false;
 
-        return [
-          item.slice(0, index).trim(),
-          decodeURIComponent(item.slice(index + 1).trim())
-        ];
-      })
-      .filter(Boolean)
-  );
+  const parts = state.split(".");
+  if (parts.length !== 2) return false;
+
+  const [payload, receivedSignature] = parts;
+
+  const expectedSignature = crypto
+    .createHmac("sha256", secret)
+    .update(payload)
+    .digest("base64url");
+
+  const received = Buffer.from(receivedSignature);
+  const expected = Buffer.from(expectedSignature);
+
+  if (
+    received.length !== expected.length ||
+    !crypto.timingSafeEqual(received, expected)
+  ) {
+    return false;
+  }
+
+  try {
+    const data = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8")
+    );
+
+    return (
+      typeof data.nonce === "string" &&
+      data.nonce.length === 64 &&
+      typeof data.expires === "number" &&
+      data.expires > Date.now()
+    );
+  } catch {
+    return false;
+  }
 }
 
 function createSession(user, secret) {
@@ -39,30 +61,8 @@ function createSession(user, secret) {
 
 export default async function handler(req, res) {
   try {
-    const cookies = getCookies(req);
-    const savedState = cookies.stellar_oauth_state;
-    const receivedState = req.query.state;
     const code = req.query.code;
-
-    if (!savedState || !receivedState) {
-      return res.status(400).send("Security validation failed.");
-    }
-
-    const received = String(receivedState);
-
-    if (
-      savedState.length !== received.length ||
-      !crypto.timingSafeEqual(
-        Buffer.from(savedState),
-        Buffer.from(received)
-      )
-    ) {
-      return res.status(400).send("Security validation failed.");
-    }
-
-    if (!code) {
-      return res.status(400).send("Authorization code not received.");
-    }
+    const state = req.query.state;
 
     const clientId = process.env.DISCORD_CLIENT_ID;
     const clientSecret = process.env.DISCORD_CLIENT_SECRET;
@@ -71,6 +71,14 @@ export default async function handler(req, res) {
 
     if (!clientId || !clientSecret || !redirectUri || !sessionSecret) {
       return res.status(500).send("Configuration is incomplete.");
+    }
+
+    if (!verifyState(state, sessionSecret)) {
+      return res.status(400).send("Security validation failed.");
+    }
+
+    if (!code || typeof code !== "string") {
+      return res.status(400).send("Authorization code not received.");
     }
 
     const tokenResponse = await fetch(
@@ -91,6 +99,7 @@ export default async function handler(req, res) {
     );
 
     if (!tokenResponse.ok) {
+      console.error("Discord token exchange failed:", tokenResponse.status);
       return res.status(401).send("Discord authentication failed.");
     }
 
@@ -112,10 +121,11 @@ export default async function handler(req, res) {
     const user = await userResponse.json();
     const session = createSession(user, sessionSecret);
 
-    res.setHeader("Set-Cookie", [
-      "stellar_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
+    res.setHeader("Cache-Control", "no-store");
+
+    res.setHeader("Set-Cookie",
       `stellar_session=${session}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`
-    ]);
+    );
 
     return res.redirect(302, "/");
 
