@@ -76,6 +76,8 @@ export default async function handler(req, res) {
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
+    console.error("Supabase environment variables are missing.");
+
     return res.status(500).json({
       error: "Database configuration is missing."
     });
@@ -91,21 +93,26 @@ export default async function handler(req, res) {
   };
 
   try {
+    // Check for an existing pending request
     const existingResponse = await fetch(
       `${endpoint}?select=id&discord_user_id=eq.${encodeURIComponent(user.id)}&guild_id=eq.${ALLOWED_GUILD_ID}&status=eq.pending`,
       { headers }
     );
-if (!existingResponse.ok) {
-  const details = await existingResponse.text();
 
-  console.error(
-    "Supabase GET error:",
-    existingResponse.status,
-    details
-  );
+    if (!existingResponse.ok) {
+      const details = await existingResponse.text();
 
-  throw new Error("Unable to check existing requests.");
-}
+      console.error(
+        "Supabase GET error:",
+        existingResponse.status,
+        details
+      );
+
+      return res.status(500).json({
+        error: "Unable to check existing requests.",
+        details: details
+      });
+    }
 
     const existing = await existingResponse.json();
 
@@ -115,6 +122,7 @@ if (!existingResponse.ok) {
       });
     }
 
+    // Create verification request
     const insertResponse = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -128,7 +136,18 @@ if (!existingResponse.ok) {
     });
 
     if (!insertResponse.ok) {
-      throw new Error("Unable to create verification request.");
+      const details = await insertResponse.text();
+
+      console.error(
+        "Supabase INSERT error:",
+        insertResponse.status,
+        details
+      );
+
+      return res.status(500).json({
+        error: "Unable to create verification request.",
+        details: details
+      });
     }
 
     return res.status(201).json({
@@ -140,7 +159,7 @@ if (!existingResponse.ok) {
     console.error("Verification request error:", error);
 
     return res.status(500).json({
-      error: "An error occurred while submitting your request."
+      error: "An unexpected error occurred."
     });
   }
 }
