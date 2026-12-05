@@ -95,10 +95,17 @@ export default async function handler(req, res) {
       `${endpoint}?select=id&discord_user_id=eq.${encodeURIComponent(user.id)}&guild_id=eq.${ALLOWED_GUILD_ID}&status=eq.pending`,
       { headers }
     );
+if (!existingResponse.ok) {
+  const details = await existingResponse.text();
 
-    if (!existingResponse.ok) {
-      throw new Error("Unable to check existing requests.");
-    }
+  console.error(
+    "Supabase GET error:",
+    existingResponse.status,
+    details
+  );
+
+  throw new Error("Unable to check existing requests.");
+}
 
     const existing = await existingResponse.json();
 
