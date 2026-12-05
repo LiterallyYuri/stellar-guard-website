@@ -7,9 +7,7 @@
   <title>Stellar Guard</title>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -32,15 +30,9 @@
       text-align: center;
     }
 
-    h1 {
-      margin-bottom: 10px;
-      font-size: 32px;
-    }
+    h1 { margin-bottom: 10px; font-size: 32px; }
 
-    p {
-      color: #aab7cc;
-      line-height: 1.6;
-    }
+    p { color: #aab7cc; line-height: 1.6; }
 
     button, .login-button {
       display: inline-block;
@@ -57,14 +49,14 @@
       cursor: pointer;
     }
 
-    button:hover, .login-button:hover {
-      background: #4752c4;
+    button:hover, .login-button:hover { background: #4752c4; }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
-    .profile {
-      display: none;
-      margin-top: 25px;
-    }
+    .profile { display: none; margin-top: 25px; }
 
     .avatar {
       width: 90px;
@@ -73,9 +65,11 @@
       border: 3px solid #5865f2;
     }
 
-    .status {
-      color: #57d99a;
-      font-weight: bold;
+    .status { color: #57d99a; font-weight: bold; }
+
+    #requestMessage {
+      margin-top: 15px;
+      font-size: 14px;
     }
 
     footer {
@@ -107,6 +101,12 @@
 
       <p class="status">Discord account connected</p>
 
+      <button id="requestButton" type="button">
+        Request Verification
+      </button>
+
+      <p id="requestMessage" role="status"></p>
+
       <button id="logoutButton" type="button">
         Log Out
       </button>
@@ -124,15 +124,15 @@
     const profile = document.getElementById("profile");
     const description = document.getElementById("description");
     const errorMessage = document.getElementById("errorMessage");
+    const requestButton = document.getElementById("requestButton");
+    const requestMessage = document.getElementById("requestMessage");
 
     async function loadUser() {
       try {
         const response = await fetch("/api/auth/me");
         const data = await response.json();
 
-        if (!response.ok || !data.authenticated) {
-          return;
-        }
+        if (!response.ok || !data.authenticated) return;
 
         const user = data.user;
 
@@ -153,14 +153,45 @@
           avatar.src =
             `https://cdn.discordapp.com/avatars/${encodeURIComponent(user.id)}/${encodeURIComponent(user.avatar)}.png`;
         } else {
-          avatar.src =
-            `https://cdn.discordapp.com/embed/avatars/0.png`;
+          avatar.src = "https://cdn.discordapp.com/embed/avatars/0.png";
         }
 
-      } catch (error) {
+      } catch {
         errorMessage.textContent = "Unable to load your account.";
       }
     }
+
+    requestButton.addEventListener("click", async () => {
+      requestButton.disabled = true;
+      requestButton.textContent = "Submitting...";
+      requestMessage.textContent = "";
+
+      try {
+        const response = await fetch("/api/verification/request", {
+          method: "POST"
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          requestMessage.textContent =
+            "Your verification request has been submitted!";
+          requestMessage.style.color = "#57d99a";
+        } else {
+          requestMessage.textContent =
+            data.error || "Unable to submit your request.";
+          requestMessage.style.color = "#ff7777";
+        }
+
+      } catch {
+        requestMessage.textContent =
+          "An error occurred. Please try again.";
+        requestMessage.style.color = "#ff7777";
+      }
+
+      requestButton.disabled = false;
+      requestButton.textContent = "Request Verification";
+    });
 
     document.getElementById("logoutButton").addEventListener("click", async () => {
       try {
