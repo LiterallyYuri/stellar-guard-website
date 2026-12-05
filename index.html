@@ -51,11 +51,6 @@
 
     button:hover, .login-button:hover { background: #4752c4; }
 
-    button:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
     .profile { display: none; margin-top: 25px; }
 
     .avatar {
@@ -101,11 +96,9 @@
 
       <p class="status">Discord account connected</p>
 
-      <button id="requestButton" type="button">
-        Request Verification
-      </button>
-
-      <p id="requestMessage" role="status"></p>
+      <p id="requestMessage" role="status">
+        Preparing your verification...
+      </p>
 
       <button id="logoutButton" type="button">
         Log Out
@@ -124,8 +117,51 @@
     const profile = document.getElementById("profile");
     const description = document.getElementById("description");
     const errorMessage = document.getElementById("errorMessage");
-    const requestButton = document.getElementById("requestButton");
     const requestMessage = document.getElementById("requestMessage");
+
+    async function requestVerification(userId) {
+      const storageKey = `stellar_verification_${userId}`;
+
+      if (sessionStorage.getItem(storageKey) === "submitted") {
+        requestMessage.textContent =
+          "Your verification request has already been submitted.";
+        requestMessage.style.color = "#57d99a";
+        return;
+      }
+
+      requestMessage.textContent = "Submitting your verification...";
+      requestMessage.style.color = "#aab7cc";
+
+      try {
+        const response = await fetch("/api/verification/request", {
+          method: "POST",
+          credentials: "same-origin"
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          sessionStorage.setItem(storageKey, "submitted");
+
+          requestMessage.textContent =
+            "Your verification request has been submitted!";
+          requestMessage.style.color = "#57d99a";
+        } else {
+          requestMessage.textContent =
+            data.error || "Unable to submit your verification request.";
+          requestMessage.style.color = "#ff7777";
+
+          console.error("Verification request failed:", data);
+        }
+
+      } catch (error) {
+        requestMessage.textContent =
+          "An error occurred while submitting your request.";
+        requestMessage.style.color = "#ff7777";
+
+        console.error("Verification error:", error);
+      }
+    }
 
     async function loadUser() {
       try {
@@ -139,7 +175,8 @@
         loginButton.style.display = "none";
         profile.style.display = "block";
 
-        description.textContent = "Welcome to your Stellar Guard account.";
+        description.textContent =
+          "Welcome to your Stellar Guard account.";
 
         document.getElementById("username").textContent =
           user.global_name || user.username;
@@ -156,42 +193,13 @@
           avatar.src = "https://cdn.discordapp.com/embed/avatars/0.png";
         }
 
-      } catch {
+        await requestVerification(user.id);
+
+      } catch (error) {
         errorMessage.textContent = "Unable to load your account.";
+        console.error("Account loading error:", error);
       }
     }
-
-    requestButton.addEventListener("click", async () => {
-      requestButton.disabled = true;
-      requestButton.textContent = "Submitting...";
-      requestMessage.textContent = "";
-
-      try {
-        const response = await fetch("/api/verification/request", {
-          method: "POST"
-        });
-
-        const data = await response.json();
-
-        if (response.ok) {
-          requestMessage.textContent =
-            "Your verification request has been submitted!";
-          requestMessage.style.color = "#57d99a";
-        } else {
-          requestMessage.textContent =
-            data.error || "Unable to submit your request.";
-          requestMessage.style.color = "#ff7777";
-        }
-
-      } catch {
-        requestMessage.textContent =
-          "An error occurred. Please try again.";
-        requestMessage.style.color = "#ff7777";
-      }
-
-      requestButton.disabled = false;
-      requestButton.textContent = "Request Verification";
-    });
 
     document.getElementById("logoutButton").addEventListener("click", async () => {
       try {
